@@ -9,6 +9,7 @@ import haxe.macro.Expr;
 @:access(lime.app.Application)
 @:access(lime.system.System)
 @:access(openfl.display.Stage)
+@:access(openfl.events.UncaughtErrorEvents)
 @:dox(hide)
 class ApplicationMain
 {
@@ -18,7 +19,7 @@ class ApplicationMain
 		lime.system.System.__registerEntryPoint("ScoopTanks", create);
 
 		#if (js && html5)
-		#if (munit || utest)
+		#if (munit || (utest && openfl_enable_utest_legacy_mode))
 		lime.system.System.embed("ScoopTanks", null, 640, 480);
 		#end
 		#else
@@ -30,9 +31,11 @@ class ApplicationMain
 	{
 		var app = new openfl.display.Application();
 
+		#if !disable_preloader_assets
 		ManifestResources.init(config);
+		#end
 
-		app.meta["build"] = "7";
+		app.meta["build"] = "11";
 		app.meta["company"] = "Andrew Menezes";
 		app.meta["file"] = "ScoopTanks";
 		app.meta["name"] = "ScoopTanks";
@@ -44,7 +47,7 @@ class ApplicationMain
 		#if !flash
 		
 		var attributes:lime.ui.WindowAttributes = {
-			allowHighDPI: false,
+			allowHighDPI: true,
 			alwaysOnTop: false,
 			borderless: false,
 			// display: 0,
@@ -98,7 +101,9 @@ class ApplicationMain
 
 		app.createWindow(attributes);
 		
-		#elseif !air
+		#elseif air
+		app.window.title = "ScoopTanks";
+		#else
 		app.window.context.attributes.background = 0;
 		app.window.frameRate = 60;
 		#end
@@ -113,8 +118,9 @@ class ApplicationMain
 			@:privateAccess preloader.start();
 		});
 
-		preloader.onComplete.add(start.bind(cast(app.window, openfl.display.Window).stage));
+		preloader.onComplete.add(start.bind((cast app.window:openfl.display.Window).stage));
 
+		#if !disable_preloader_assets
 		for (library in ManifestResources.preloadLibraries)
 		{
 			app.preloader.addLibrary(library);
@@ -124,6 +130,7 @@ class ApplicationMain
 		{
 			app.preloader.addLibraryName(name);
 		}
+		#end
 
 		app.preloader.load();
 
@@ -139,7 +146,28 @@ class ApplicationMain
 		#if flash
 		ApplicationMain.getEntryPoint();
 		#else
-		try {
+		if (stage.__uncaughtErrorEvents.__enabled)
+		{
+			try
+			{
+				ApplicationMain.getEntryPoint();
+
+				stage.dispatchEvent(new openfl.events.Event(openfl.events.Event.RESIZE, false, false));
+
+				if (stage.window.fullscreen)
+				{
+					stage.dispatchEvent(new openfl.events.FullScreenEvent(openfl.events.FullScreenEvent.FULL_SCREEN, false, false, true, true));
+				}
+			}
+			catch (e:Dynamic)
+			{
+				#if !display
+				stage.__handleError(e);
+				#end
+			}
+		}
+		else
+		{
 			ApplicationMain.getEntryPoint();
 
 			stage.dispatchEvent(new openfl.events.Event(openfl.events.Event.RESIZE, false, false));
@@ -148,12 +176,6 @@ class ApplicationMain
 			{
 				stage.dispatchEvent(new openfl.events.FullScreenEvent(openfl.events.FullScreenEvent.FULL_SCREEN, false, false, true, true));
 			}
-		}
-		catch (e:Dynamic)
-		{
-			#if !display
-			stage.__handleError (e);
-			#end
 		}
 		#end
 	}
